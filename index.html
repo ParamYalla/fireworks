@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>REALISTIC FIREWORKS (Synced + Multi-Sound)</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+      }
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background: #000;
+        cursor: crosshair;
+      }
+      canvas {
+        display: block;
+      }
+      #soundToggle {
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        z-index: 100;
+        padding: 10px 15px;
+        background: #fff;
+        color: #000;
+        border: none;
+        border-radius: 8px;
+        font-weight: bold;
+        cursor: pointer;
+        font-family: Arial;
+      }
+      #soundToggle.off {
+        background: #333;
+        color: #fff;
+      }
+      #intro {
+        position: fixed;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        color: #fff;
+        font-family: Arial;
+        font-size: 24px;
+        text-shadow: 0 0 10px #fff;
+        user-select: none;
+      }
+    </style>
+  </head>
+  <body>
+    <canvas id="canvas"></canvas>
+    <button id="soundToggle">Sound: ON</button>
+    <div id="intro">Click to launch fireworks!</div>
+
+    <script>
+      const canvas = document.getElementById('canvas');
+      const ctx = canvas.getContext('2d');
+      const soundToggle = document.getElementById('soundToggle');
+      const intro = document.getElementById('intro');
+      let soundEnabled = true;
+      let firstClick = false;
+
+      soundToggle.addEventListener('click', () => {
+        soundEnabled = !soundEnabled;
+        soundToggle.textContent = `Sound: ${soundEnabled ? 'ON' : 'OFF'}`;
+        soundToggle.classList.toggle('off', !soundEnabled);
+      });
+
+      function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      }
+      resize();
+      window.addEventListener('resize', resize);
+
+      const fireworks = [];
+      const particles = [];
+      const colors = [
+        '#ff0044', '#ff6600', '#ffdd00', '#00ff44',
+        '#00ccff', '#0066ff', '#cc00ff', '#ff66cc', '#ffffff'
+      ];
+
+      // Helper: play multiple overlapping sounds with delay
+      function playSound(url, volume = 1, rate = 1, delay = 0) {
+        if (!soundEnabled) return;
+        const audio = new Audio(url);
+        audio.volume = volume;
+        audio.playbackRate = rate;
+        setTimeout(() => audio.play().catch(() => {}), delay * 1000);
+      }
+
+      // Launch a firework
+      function launchFirework(e) {
+        if (!firstClick) {
+          intro.style.display = 'none';
+          firstClick = true;
+        }
+
+        const x = e.clientX || (e.touches ? e.touches[0].clientX : canvas.width / 2);
+        const y = canvas.height;
+        const targetY = canvas.height * 0.25 + Math.random() * (canvas.height * 0.25);
+        const color = colors[Math.floor(Math.random() * colors.length)];
+
+        const fw = {
+          x, y,
+          targetY,
+          vx: (Math.random() - 0.5) * 2,
+          vy: -20 - Math.random() * 8,
+          color,
+          trail: []
+        };
+
+        fireworks.push(fw);
+
+        // Launch sound
+        if (soundEnabled) {
+          playSound("https://orangefreesounds.com/wp-content/uploads/2025/06/Realistic-firework-rocket-launch-and-explosion-sound-effect.mp3", 0.9, 1.1);
+        }
+      }
+
+      canvas.addEventListener('click', launchFirework);
+      canvas.addEventListener('touchstart', e => {
+        e.preventDefault();
+        launchFirework(e);
+      }, { passive: false });
+
+      // Explosion
+      function explode(fw) {
+        const particleCount = 100 + Math.floor(Math.random() * 60);
+        const angleStep = (Math.PI * 2) / particleCount;
+
+        for (let i = 0; i < particleCount; i++) {
+          const angle = i * angleStep + Math.random() * 0.3;
+          const speed = 3 + Math.random() * 6;
+          particles.push({
+            x: fw.x,
+            y: fw.y,
+            vx: Math.cos(angle) * speed,
+            vy: Math.sin(angle) * speed,
+            life: 90,
+            maxLife: 90,
+            size: 2 + Math.random() * 3,
+            color: Math.random() < 0.6 ? fw.color : colors[Math.floor(Math.random() * colors.length)],
+            trail: [],
+            sparkle: Math.random() < 0.4
+          });
+        }
+
+        // Sounds: BOOM (immediate) + delayed CRACKLE (~1s later)
+        if (soundEnabled) {
+          playSound("https://cdn.pixabay.com/download/audio/2022/03/24/audio_8e3c8f3d6d.mp3?filename=firework-boom-1-7190.mp3", 0.9, 1.35, 0);
+          playSound("https://cdn.pixabay.com/download/audio/2022/03/24/audio_2e7b8d7c1c.mp3?filename=firework-crackle-1-7189.mp3", 0.6, 1, 1);
+        }
+      }
+
+      // Animate
+      function animate() {
+        ctx.fillStyle = 'rgba(0, 0, 0, 0.12)';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Fireworks
+        for (let i = fireworks.length - 1; i >= 0; i--) {
+          const fw = fireworks[i];
+          fw.vy += 0.35;
+          fw.x += fw.vx;
+          fw.y += fw.vy;
+
+          fw.trail.push({ x: fw.x, y: fw.y });
+          if (fw.trail.length > 20) fw.trail.shift();
+
+          const trailGrad = ctx.createLinearGradient(fw.trail[0]?.x || fw.x, fw.trail[0]?.y || fw.y, fw.x, fw.y);
+          trailGrad.addColorStop(0, fw.color + '00');
+          trailGrad.addColorStop(1, fw.color);
+          ctx.strokeStyle = trailGrad;
+          ctx.lineWidth = 4;
+          ctx.beginPath();
+          fw.trail.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+          ctx.stroke();
+
+          ctx.shadowBlur = 20;
+          ctx.shadowColor = fw.color;
+          ctx.fillStyle = '#fff';
+          ctx.beginPath();
+          ctx.arc(fw.x, fw.y, 5, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (fw.y <= fw.targetY || fw.vy > 0) {
+            explode(fw);
+            fireworks.splice(i, 1);
+          }
+        }
+
+        // Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.vx *= 0.98;
+          p.vy += 0.18;
+          p.x += p.vx;
+          p.y += p.vy;
+          p.life--;
+
+          p.trail.push({ x: p.x, y: p.y });
+          if (p.trail.length > 10) p.trail.shift();
+
+          if (p.trail.length > 1) {
+            const grad = ctx.createLinearGradient(p.trail[0].x, p.trail[0].y, p.x, p.y);
+            grad.addColorStop(0, p.color + '00');
+            grad.addColorStop(1, p.color);
+            ctx.strokeStyle = grad;
+            ctx.lineWidth = p.size * 0.7;
+            ctx.beginPath();
+            p.trail.forEach((pt, idx) => idx === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y));
+            ctx.stroke();
+          }
+
+          ctx.globalAlpha = p.life / p.maxLife;
+          ctx.shadowBlur = p.sparkle ? 18 : 10;
+          ctx.shadowColor = p.color;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (p.sparkle && Math.random() < 0.15) {
+            ctx.shadowBlur = 25;
+            ctx.shadowColor = '#fff';
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(p.x + (Math.random() - 0.5) * 12, p.y + (Math.random() - 0.5) * 12, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+
+          if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        ctx.globalAlpha = 1;
+        ctx.shadowBlur = 0;
+        requestAnimationFrame(animate);
+      }
+
+      animate();
+
+      // Toggle sound with "S"
+      window.addEventListener('keydown', e => {
+        if (e.key.toLowerCase() === 's') soundToggle.click();
+      });
+    </script>
+  </body>
+</html>
